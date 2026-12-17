@@ -31,6 +31,7 @@ import org.schabi.newpipe.settings.export.BackupFileLocator;
 import org.schabi.newpipe.settings.export.ImportExportManager;
 import org.schabi.newpipe.streams.io.NoFileManagerSafeGuard;
 import org.schabi.newpipe.streams.io.StoredFileHelper;
+import org.schabi.newpipe.sync.ProfileSync;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.ZipHelper;
 
@@ -200,6 +201,9 @@ public class BackupRestoreSettingsFragment extends BasePreferenceFragment {
 
         try {
             manager.ensureDbDirectoryExists();
+
+            // the online profile must not take what is missing in the backup for deleted
+            ProfileSync.getInstance(requireContext()).onDatabaseReplaced();
 
             // replace the current database
             if (!manager.extractDb(file)) {

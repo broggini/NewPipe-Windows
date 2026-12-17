@@ -26,6 +26,21 @@ fun App(
     onCloseRequest: () -> Unit,
     withKoin: @Composable () -> Unit = {}
 ) {
+    AppEnvironment {
+        NavDisplay(
+            startDestination = startDestination,
+            onCloseRequest = onCloseRequest
+        )
+        withKoin()
+    }
+}
+
+/**
+ * Provides dependencies and theme. For apps that bring their own navigation and show only some
+ * screens of this module with [NavDisplay].
+ */
+@Composable
+fun AppEnvironment(content: @Composable () -> Unit) {
     KoinApplication(
         configuration = koinConfiguration<KoinApp>(
             appDeclaration = {
@@ -33,12 +48,6 @@ fun App(
             }
         )
     ) {
-        AppTheme {
-            NavDisplay(
-                startDestination = startDestination,
-                onCloseRequest = onCloseRequest
-            )
-            withKoin()
-        }
+        AppTheme(content = content)
     }
 }

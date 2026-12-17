@@ -14,4 +14,5 @@ import org.koin.core.annotation.Singleton
  * Settings for JVM devices based on Java Preferences
  */
 @Singleton
-fun provideSettings(): Settings = PreferencesSettings(Preferences.userRoot())
+fun provideSettings(): Settings =
+    PreferencesSettings(Preferences.userRoot().node("net/newpipe/app"))

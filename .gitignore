@@ -32,3 +32,10 @@ node_modules/
 !*.xcodeproj/project.xcworkspace/
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
+/tools/
+/dist/
+*.jks
+*.keystore
+local.properties
+*.db
+yt-dlp*.exe

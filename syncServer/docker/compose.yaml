@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: newpipe-sync
+
+services:
+  sync:
+    build: .
+    image: newpipe-sync-server
+    restart: unless-stopped
+    ports:
+      # Only reachable from this computer. "tailscale serve --bg 8787" makes it available to your
+      # other devices, with encryption.
+      - "127.0.0.1:8787:8787"
+    environment:
+      # first: the first account can be created from the apps, then no more
+      # open: everybody who can reach the server can create an account
+      # closed: accounts are only created with "docker compose run --rm sync add-user NAME"
+      NEWPIPE_SYNC_REGISTRATION: first
+    volumes:
+      - data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

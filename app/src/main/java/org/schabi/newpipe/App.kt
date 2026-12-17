@@ -33,6 +33,7 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.ktx.hasAssignableCause
 import org.schabi.newpipe.settings.NewPipeSettings
+import org.schabi.newpipe.sync.ProfileSync
 import org.schabi.newpipe.util.BridgeStateSaverInitializer
 import org.schabi.newpipe.util.Localization
 import org.schabi.newpipe.util.ServiceHelper
@@ -124,6 +125,11 @@ open class App :
         configureRxJavaErrorHandler()
 
         YoutubeStreamExtractor.setPoTokenProvider(PoTokenProviderImpl)
+
+        // Crash reports are sent by a process of their own, which has nothing to sync
+        if (!isACRASenderServiceProcess()) {
+            ProfileSync.getInstance(this).start(this)
+        }
     }
 
     override fun newImageLoader(context: Context): ImageLoader = ImageLoader

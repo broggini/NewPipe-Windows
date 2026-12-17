@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/settings_category_profile_title">
+
+    <Preference
+        android:key="@string/profile_account_key"
+        android:persistent="false"
+        android:summary="@string/profile_sign_in_summary"
+        android:title="@string/profile_sign_in"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <Preference
+        android:key="@string/profile_sync_now_key"
+        android:persistent="false"
+        android:title="@string/profile_sync_now"
+        app:iconSpaceReserved="false"
+        app:isPreferenceVisible="false"
+        app:singleLineTitle="false" />
+
+    <Preference
+        android:key="@string/profile_sign_out_key"
+        android:persistent="false"
+        android:title="@string/profile_sign_out"
+        app:iconSpaceReserved="false"
+        app:isPreferenceVisible="false"
+        app:singleLineTitle="false" />
+</PreferenceScreen>

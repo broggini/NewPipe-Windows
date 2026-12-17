@@ -98,6 +98,14 @@ configure<ApplicationExtension> {
                 resValue("string", "app_name", "NewPipe $workingBranch")
             }
         }
+
+        // NewPipe with the online profile, can be installed next to the official app
+        register("sync") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".sync"
+            resValue("string", "app_name", "NewPipe Sync")
+        }
     }
 
     lint {
@@ -221,6 +229,7 @@ dependencies {
 
     // NewPipe libraries
     implementation(projects.shared)
+    implementation(projects.syncCore)
     implementation(libs.newpipe.nanojson)
     implementation(libs.newpipe.extractor)
     implementation(libs.newpipe.filepicker)
