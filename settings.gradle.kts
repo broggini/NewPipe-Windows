@@ -26,7 +26,6 @@ include(":app") // androidApp
 include(":desktopApp")
 include("shared")
 include(":syncCore")
-include(":syncServer")
 include(":extractorPatch")
 
 // Use a local copy of NewPipe Extractor by uncommenting the lines below.

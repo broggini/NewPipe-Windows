@@ -11,9 +11,16 @@ $env:ANDROID_HOME = "$root\tools\android-sdk"
 $env:ANDROID_USER_HOME = "$root\tools\android-user" # Contains the key that signs the Android app
 $gradle = (Get-ChildItem "$root\tools\gradle" -Directory | Select-Object -First 1).FullName
 
-& "$gradle\bin\gradle.bat" -p $root --console=plain :syncCore:test :syncServer:test :desktopApp:test :extractorPatch:test `
-    :desktopApp:createDistributable :app:assembleSync :syncServer:installDist
+& "$gradle\bin\gradle.bat" -p $root --console=plain :syncCore:test :desktopApp:test :extractorPatch:test `
+    :desktopApp:createDistributable :app:assembleSync
 if ($LASTEXITCODE -ne 0) { throw 'The build has failed, see above' }
+
+# The sync server is Node.js, it is copied as it is
+Push-Location "$root\syncServer"
+node --test "test/*.test.mjs"
+$serverTests = $LASTEXITCODE
+Pop-Location
+if ($serverTests -ne 0) { throw 'The sync server tests have failed, see above' }
 
 function Copy-Folder($from, $to) {
     robocopy $from $to /MIR /NJH /NJS /NDL /NFL /NP /R:2 /W:1 | Out-Null
@@ -21,8 +28,9 @@ function Copy-Folder($from, $to) {
 }
 
 Copy-Folder "$root\desktopApp\build\compose\binaries\main\app\NewPipe" "$dist\NewPipe"
-Copy-Folder "$root\syncServer\build\install\newpipe-sync-server\lib" "$dist\sync-server\lib"
-Copy-Item "$root\syncServer\docker\*" "$dist\sync-server"
+Copy-Folder "$root\syncServer\src" "$dist\sync-server\src"
+Copy-Folder "$root\syncServer\docker" "$dist\sync-server\docker"
+Copy-Item "$root\syncServer\package.json" "$dist\sync-server"
 Copy-Item "$root\app\build\outputs\apk\sync\app-sync.apk" "$dist\NewPipe-Sync.apk"
 
 & "$gradle\bin\gradle.bat" --stop | Out-Null

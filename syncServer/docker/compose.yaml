@@ -3,7 +3,9 @@ name: newpipe-sync
 
 services:
   sync:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     image: newpipe-sync-server
     restart: unless-stopped
     ports:

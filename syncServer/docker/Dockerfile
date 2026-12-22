@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# build.ps1 puts the compiled server next to this file
-FROM eclipse-temurin:21-jre
-RUN useradd --system --uid 10001 newpipe && mkdir /data && chown newpipe /data
-COPY lib /app/lib
-USER newpipe
-ENV NEWPIPE_SYNC_HOST=0.0.0.0 NEWPIPE_SYNC_DATA=/data
+# Build from the folder syncServer: docker compose -f docker/compose.yaml up -d --build
+FROM node:24-alpine
+RUN mkdir /data && chown node /data
+COPY package.json /app/
+COPY src /app/src
+USER node
+ENV NEWPIPE_SYNC_HOST=0.0.0.0 NEWPIPE_SYNC_DATA=/data NODE_ENV=production
 VOLUME /data
 EXPOSE 8787
-ENTRYPOINT ["java", "-Xmx256m", "-cp", "/app/lib/*", "net.newpipe.sync.server.MainKt"]
+HEALTHCHECK --interval=5m --timeout=10s CMD wget -qO- http://127.0.0.1:8787/api/v1/status || exit 1
+ENTRYPOINT ["node", "--max-old-space-size=128", "/app/src/main.mjs"]

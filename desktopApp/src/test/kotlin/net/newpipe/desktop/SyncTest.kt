@@ -4,7 +4,6 @@
 
 package net.newpipe.desktop
 
-import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
@@ -33,17 +32,13 @@ import net.newpipe.desktop.sync.SyncManager
 import net.newpipe.desktop.sync.SyncStatus
 import net.newpipe.sync.ItemKey
 import net.newpipe.sync.SyncException
-import net.newpipe.sync.server.Registration
-import net.newpipe.sync.server.Server
-import net.newpipe.sync.server.Storage
 
 /** Two computers with real databases and a real server. */
 class SyncTest {
     private val folder: Path = Files.createTempDirectory("newpipe-desktop-sync-test")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val storage = Storage(folder.resolve("sync.db"))
-    private val server = Server(storage, Registration.FIRST, InetSocketAddress("127.0.0.1", 0)).apply { start() }
-    private val url = "http://127.0.0.1:${server.port}"
+    private val server = NodeSyncServer(folder.resolve("server"))
+    private val url = server.url
 
     private inner class Computer(val name: String) {
         private val database = Database(folder.resolve("$name.db"))
@@ -72,7 +67,6 @@ class SyncTest {
         a.close()
         b.close()
         server.close()
-        storage.close()
         folder.deleteRecursively()
     }
 

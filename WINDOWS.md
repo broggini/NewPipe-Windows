@@ -7,7 +7,7 @@ A personal fork of [NewPipe](https://github.com/TeamNewPipe/NewPipe) (GPL-3.0) w
 |---|---|---|
 | Windows app | `dist\NewPipe\NewPipe.exe` | [VLC](https://www.videolan.org) (64 bit) for playback; FFmpeg and Node.js for downloads |
 | Android app "NewPipe Sync" | `dist\NewPipe-Sync.apk` | Android 6 or newer, can be installed next to the original |
-| Sync server | `dist\sync-server` | Docker Desktop, Tailscale for other devices |
+| Sync server | `dist\sync-server` | Node.js 22.13 or newer, or Docker; Tailscale for other devices |
 
 The commands below are meant for PowerShell in the folder of this project.
 
@@ -16,10 +16,11 @@ The commands below are meant for PowerShell in the folder of this project.
 1. Start Docker Desktop, then the server:
 
    ```powershell
-   docker compose -f dist\sync-server\compose.yaml up -d --build
+   docker compose -f dist\sync-server\docker\compose.yaml up -d --build
    ```
 
-   It starts again by itself together with Docker Desktop.
+   It starts again by itself together with Docker Desktop. Without Docker, Node.js runs it directly:
+   `node dist\sync-server\src\main.mjs` (the data goes into the folder `data` next to where you start it).
 
 2. In the Windows app, open **Settings › Online profile**, enter `http://localhost:8787`, a username and a
    password of at least 8 characters, and choose **Create account**. After that, nobody else can create one.
@@ -57,7 +58,7 @@ channel groups, the order of the playlist overview and the settings stay on each
 The server keeps the last 50 versions of the profile. Passwords are stored as salted hashes, but the lists
 themselves are not encrypted on the server.
 
-| Task | Command in `dist\sync-server` |
+| Task | Command in `dist\sync-server\docker` |
 |---|---|
 | Change a password, signs out all devices | `docker compose run --rm sync set-password NAME` |
 | Add another account | `docker compose run --rm sync add-user NAME` |

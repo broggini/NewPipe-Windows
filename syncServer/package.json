@@ -1,0 +1,14 @@
+{
+  "name": "newpipe-sync-server",
+  "version": "2.0.0",
+  "description": "Keeps the online profile of NewPipe Sync and the Windows app. No dependencies.",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "bin": { "newpipe-sync-server": "src/main.mjs" },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -53,7 +53,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.jetbrains.compose.test.ui)
     testImplementation(libs.jetbrains.coroutines.test)
-    testImplementation(projects.syncServer)
 }
 
 // The Windows app creates its database from the schema that Room exports for the Android app.
@@ -94,6 +93,11 @@ compose.desktop {
             }
         }
     }
+}
+
+// SyncTest starts the sync server (Node.js) from syncServer
+tasks.withType<Test>().configureEach {
+    systemProperty("syncServer.main", rootProject.file("syncServer/src/main.mjs").absolutePath)
 }
 
 // The plugin wants to know where the WiX toolkit is even if it is not going to use it
