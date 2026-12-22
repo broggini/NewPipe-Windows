@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds and tests the Windows app on a Windows runner (it cannot be built on Linux).
+# A tag "windows-v*" also publishes a release with NewPipe-Windows.zip.
+name: Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-sync]
+    tags: ['windows-v*']
+    paths-ignore: ['**.md', 'app/**', 'fastlane/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The sync server and SyncTest need Node.js 22.13 or newer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Sync server tests
+        working-directory: syncServer
+        run: node --test "test/*.test.mjs"
+
+      - name: Build and test
+        run: ./gradlew --console=plain :syncCore:test :desktopApp:test :extractorPatch:test :desktopApp:createDistributable
+
+      - name: Package
+        run: |
+          Compress-Archive -Path desktopApp/build/compose/binaries/main/app/NewPipe -DestinationPath NewPipe-Windows.zip
+          Compress-Archive -Path syncServer/src, syncServer/docker, syncServer/package.json, syncServer/README.md -DestinationPath newpipe-sync-server.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NewPipe-Windows
+          path: |
+            NewPipe-Windows.zip
+            newpipe-sync-server.zip
+          retention-days: 30
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/windows-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" NewPipe-Windows.zip newpipe-sync-server.zip --title "${{ github.ref_name }}" --notes "Windows app and sync server built from ${{ github.sha }}."
