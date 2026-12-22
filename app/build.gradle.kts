@@ -231,7 +231,7 @@ dependencies {
     implementation(projects.shared)
     implementation(projects.syncCore)
     implementation(libs.newpipe.nanojson)
-    implementation(libs.newpipe.extractor)
+    implementation(projects.extractorPatch) // NewPipe Extractor with fixes
     implementation(libs.newpipe.filepicker)
 
     // Checkstyle

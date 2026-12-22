@@ -11,7 +11,7 @@ $env:ANDROID_HOME = "$root\tools\android-sdk"
 $env:ANDROID_USER_HOME = "$root\tools\android-user" # Contains the key that signs the Android app
 $gradle = (Get-ChildItem "$root\tools\gradle" -Directory | Select-Object -First 1).FullName
 
-& "$gradle\bin\gradle.bat" -p $root --console=plain :syncCore:test :syncServer:test :desktopApp:test `
+& "$gradle\bin\gradle.bat" -p $root --console=plain :syncCore:test :syncServer:test :desktopApp:test :extractorPatch:test `
     :desktopApp:createDistributable :app:assembleSync :syncServer:installDist
 if ($LASTEXITCODE -ne 0) { throw 'The build has failed, see above' }
 

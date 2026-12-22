@@ -106,6 +106,12 @@ YouTube changes often. If videos stop loading, take over the newest NewPipe: `gi
 `git merge upstream/dev`, then build again. Keep `tools\android-user\debug.keystore`: without this key, a new
 Android app cannot be installed over the old one.
 
+Both apps use NewPipe Extractor from the folder `extractorPatch`: the official version with fixes that are not
+in it yet. Right now this is one fix: playlists with deleted or private videos no longer show the error
+"Unable to get metadata.lockupMetadataViewModel.title.content", the unavailable videos are left out. After
+`git merge upstream/dev` with a new extractor version, the build stops with a note; how to go on is in
+`extractorPatch\build.gradle.kts`.
+
 ## Limits
 
 - The Windows app downloads music, but no videos. The list of downloads is empty again after a restart, and

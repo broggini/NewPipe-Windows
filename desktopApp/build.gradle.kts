@@ -39,7 +39,7 @@ dependencies {
     implementation(libs.russhwolf.settings.core)
     implementation(libs.kotlinx.serialization.json)
 
-    implementation(libs.newpipe.extractor)
+    implementation(projects.extractorPatch) // NewPipe Extractor with fixes
     implementation(libs.squareup.okhttp)
     implementation(libs.squareup.okhttp.brotli)
     implementation(libs.jsoup)
