@@ -80,6 +80,16 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
     }
 
     @Override
+    public void onDestroyView() {
+        // Loading starts when the view is created. If the screen is left before it was resumed,
+        // onPause() is not called, and the result would arrive when the views are gone.
+        if (currentWorker != null) {
+            currentWorker.dispose();
+        }
+        super.onDestroyView();
+    }
+
+    @Override
     public void onDestroy() {
         super.onDestroy();
         if (currentWorker != null) {
