@@ -113,6 +113,19 @@ in it yet. Right now this is one fix: playlists with deleted or private videos n
 `git merge upstream/dev` with a new extractor version, the build stops with a note; how to go on is in
 `extractorPatch\build.gradle.kts`.
 
+### Updates of the Android app
+
+NewPipe Sync looks for a new release of this repository when it is started (every 6 hours at most, and only with
+Wi-Fi), downloads it and asks to install it. *Settings > Updates* turns this off or checks at once. To publish a new
+version, push the branch `windows-sync` and then a tag, for example:
+
+```powershell
+git tag android-v0.29.3-2
+git push origin android-v0.29.3-2
+```
+
+The version number is the number of commits, so there has to be at least one new commit.
+
 ## Limits
 
 - The Windows app downloads music, but no videos. The list of downloads is empty again after a restart, and

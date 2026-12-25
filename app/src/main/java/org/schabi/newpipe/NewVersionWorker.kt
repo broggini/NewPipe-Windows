@@ -2,13 +2,16 @@ package org.schabi.newpipe
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.util.Log
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.PendingIntentCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import androidx.work.OneTimeWorkRequestBuilder
@@ -21,6 +24,7 @@ import com.grack.nanojson.JsonParserException
 import java.io.IOException
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.sync.AppUpdates
 import org.schabi.newpipe.util.ReleaseVersionUtil
 
 class NewVersionWorker(
@@ -44,13 +48,7 @@ class NewVersionWorker(
         if (BuildConfig.VERSION_CODE >= versionCode) {
             if (inputData.getBoolean(IS_MANUAL, false)) {
                 // Show toast stating that the app is up-to-date if the update check was manual.
-                ContextCompat.getMainExecutor(applicationContext).execute {
-                    Toast.makeText(
-                        applicationContext,
-                        R.string.app_update_unavailable_toast,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+                showToast(R.string.app_update_unavailable_toast)
             }
             return
         }
@@ -58,6 +56,13 @@ class NewVersionWorker(
         // A pending intent to open the apk location url in the browser.
         val intent = Intent(Intent.ACTION_VIEW, apkLocationUrl?.toUri())
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        showNotification(
+            intent,
+            applicationContext.getString(R.string.app_update_available_notification_text, versionName)
+        )
+    }
+
+    private fun showNotification(intent: Intent, text: String) {
         val pendingIntent = PendingIntentCompat.getActivity(
             applicationContext,
             0,
@@ -74,12 +79,7 @@ class NewVersionWorker(
             .setContentTitle(
                 applicationContext.getString(R.string.app_update_available_notification_title)
             )
-            .setContentText(
-                applicationContext.getString(
-                    R.string.app_update_available_notification_text,
-                    versionName
-                )
-            )
+            .setContentText(text)
 
         val notificationManager = NotificationManagerCompat.from(applicationContext)
         if (notificationManager.areNotificationsEnabled()) {
@@ -90,7 +90,7 @@ class NewVersionWorker(
     @Throws(IOException::class, ReCaptchaException::class)
     private fun checkNewVersion() {
         // Check if the current apk is a github one or not.
-        if (!ReleaseVersionUtil.isReleaseApk) {
+        if (!ReleaseVersionUtil.isUpdatable) {
             return
         }
 
@@ -104,9 +104,57 @@ class NewVersionWorker(
             }
         }
 
+        if (AppUpdates.IS_SUPPORTED) {
+            checkNewSyncVersion()
+            return
+        }
+
         // Make a network request to get latest NewPipe data.
         val response = DownloaderImpl.getInstance().get(NEWPIPE_API_URL)
         handleResponse(response)
+    }
+
+    /** Downloads a new version of NewPipe Sync, if there is one, and offers to install it. */
+    @Throws(IOException::class)
+    private fun checkNewSyncVersion() {
+        val isManual = inputData.getBoolean(IS_MANUAL, false)
+        val connectivity = applicationContext.getSystemService<ConnectivityManager>()
+        if (!isManual && connectivity?.isActiveNetworkMetered != false) {
+            return // Try again at the next start, perhaps there is Wi-Fi then
+        }
+
+        val apk = try {
+            AppUpdates.fetch(applicationContext)
+        } catch (e: IOException) {
+            if (isManual) showToast(R.string.sync_update_failed)
+            throw e
+        }
+        PreferenceManager.getDefaultSharedPreferences(applicationContext).edit {
+            putLong(
+                applicationContext.getString(R.string.update_expiry_key),
+                ReleaseVersionUtil.coerceUpdateCheckExpiry(null)
+            )
+        }
+
+        if (apk == null) {
+            if (isManual) showToast(R.string.app_update_unavailable_toast)
+            return
+        }
+        showNotification(
+            AppUpdates.installIntent(applicationContext, apk),
+            applicationContext.getString(R.string.sync_update_notification_text)
+        )
+        if (isManual) {
+            ContextCompat.getMainExecutor(applicationContext).execute {
+                AppUpdates.install(applicationContext, apk)
+            }
+        }
+    }
+
+    private fun showToast(@StringRes text: Int) {
+        ContextCompat.getMainExecutor(applicationContext).execute {
+            Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun handleResponse(response: Response) {

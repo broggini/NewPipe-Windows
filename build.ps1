@@ -11,7 +11,12 @@ $env:ANDROID_HOME = "$root\tools\android-sdk"
 $env:ANDROID_USER_HOME = "$root\tools\android-user" # Contains the key that signs the Android app
 $gradle = (Get-ChildItem "$root\tools\gradle" -Directory | Select-Object -First 1).FullName
 
-& "$gradle\bin\gradle.bat" -p $root --console=plain :syncCore:test :desktopApp:test :extractorPatch:test `
+# Android and the update function need a higher number for every version, see AppUpdates.kt
+$version = git -C $root rev-list --count HEAD
+if ($LASTEXITCODE -ne 0) { throw 'The version number could not be determined' }
+
+& "$gradle\bin\gradle.bat" -p $root --console=plain "-DversionCodeOverride=$version" `
+    "-DversionNameSuffix=-sync.$version" :syncCore:test :desktopApp:test :extractorPatch:test `
     :desktopApp:createDistributable :app:assembleSync
 if ($LASTEXITCODE -ne 0) { throw 'The build has failed, see above' }
 

@@ -9,6 +9,7 @@ import org.schabi.newpipe.App
 import org.schabi.newpipe.error.ErrorInfo
 import org.schabi.newpipe.error.ErrorUtil.Companion.createNotification
 import org.schabi.newpipe.error.UserAction
+import org.schabi.newpipe.sync.AppUpdates
 
 object ReleaseVersionUtil {
     // Public key of the certificate that is used in NewPipe release versions
@@ -32,6 +33,10 @@ object ReleaseVersionUtil {
             false
         }
     }
+
+    /** Whether there is a source of updates that this app can install. */
+    val isUpdatable: Boolean
+        get() = AppUpdates.IS_SUPPORTED || isReleaseApk
 
     fun isLastUpdateCheckExpired(expiry: Long): Boolean {
         return Instant.ofEpochSecond(expiry) < Instant.now()
