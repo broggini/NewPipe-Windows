@@ -48,7 +48,7 @@ jobs:
           echo "ANDROID_USER_HOME=$dir" >> "$GITHUB_ENV"
 
       - name: Build and test
-        run: ./gradlew --console=plain :syncCore:test :app:assembleSync
+        run: ./gradlew --console=plain :syncCore:test :app:testDebugUnitTest --tests '*.player.*' :app:assembleSync
 
       - name: Check the signature
         run: |

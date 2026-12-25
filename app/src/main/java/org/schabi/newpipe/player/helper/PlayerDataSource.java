@@ -24,6 +24,7 @@ import com.google.android.exoplayer2.upstream.cache.LeastRecentlyUsedCacheEvicto
 import com.google.android.exoplayer2.upstream.cache.SimpleCache;
 
 import org.schabi.newpipe.DownloaderImpl;
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper;
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubeOtfDashManifestCreator;
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubePostLiveStreamDvrDashManifestCreator;
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubeProgressiveDashManifestCreator;
@@ -74,6 +75,7 @@ public class PlayerDataSource {
     // YouTube-specific Data Source Factories (with cache)
     // They use YoutubeHttpDataSource.Factory, with different parameters each
     private final CacheFactory ytHlsCacheDataSourceFactory;
+    private final CacheFactory ytVodHlsCacheDataSourceFactory;
     private final CacheFactory ytDashCacheDataSourceFactory;
     private final CacheFactory ytProgressiveDashCacheDataSourceFactory;
 
@@ -96,6 +98,10 @@ public class PlayerDataSource {
         // YouTube-specific data source factories use getYoutubeHttpDataSourceFactory()
         ytHlsCacheDataSourceFactory = new CacheFactory(context, transferListener, cache,
                 getYoutubeHttpDataSourceFactory(false, false));
+        // HLS streams of videos are requested like by the visionOS app, which their URLs are for
+        ytVodHlsCacheDataSourceFactory = new CacheFactory(context, transferListener, cache,
+                new DefaultHttpDataSource.Factory()
+                        .setUserAgent(YoutubeParsingHelper.getVisionOsUserAgent(null)));
         ytDashCacheDataSourceFactory = new CacheFactory(context, transferListener, cache,
                 getYoutubeHttpDataSourceFactory(true, true));
         ytProgressiveDashCacheDataSourceFactory = new CacheFactory(context, transferListener, cache,
@@ -176,6 +182,10 @@ public class PlayerDataSource {
     //region YouTube media source factories
     public HlsMediaSource.Factory getYoutubeHlsMediaSourceFactory() {
         return new HlsMediaSource.Factory(ytHlsCacheDataSourceFactory);
+    }
+
+    public HlsMediaSource.Factory getYoutubeVodHlsMediaSourceFactory() {
+        return new HlsMediaSource.Factory(ytVodHlsCacheDataSourceFactory);
     }
 
     public DashMediaSource.Factory getYoutubeDashMediaSourceFactory() {

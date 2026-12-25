@@ -48,9 +48,28 @@ public class AudioPlaybackResolver implements PlaybackResolver {
     @Override
     @Nullable
     public MediaSource resolve(@NonNull final StreamInfo info) {
+        return resolve(info, false);
+    }
+
+    /**
+     * @param info      of the stream
+     * @param preferHls whether to use the HLS stream of YouTube videos, if there is one
+     * @return the audio source to use or null if none could be found
+     * @see #resolve(StreamInfo)
+     */
+    @Nullable
+    public MediaSource resolve(@NonNull final StreamInfo info, final boolean preferHls) {
         final MediaSource liveSource = PlaybackResolver.maybeBuildLiveMediaSource(dataSource, info);
         if (liveSource != null) {
             return liveSource;
+        }
+
+        if (preferHls) {
+            final MediaSource hlsSource = PlaybackResolver.maybeBuildYoutubeHlsMediaSource(
+                    dataSource, info, StreamInfoTag.of(info));
+            if (hlsSource != null) {
+                return hlsSource;
+            }
         }
 
         final List<AudioStream> audioStreams =

@@ -65,6 +65,16 @@ public class VideoPlaybackResolver implements PlaybackResolver {
     @Override
     @Nullable
     public MediaSource resolve(@NonNull final StreamInfo info) {
+        return resolve(info, false);
+    }
+
+    /**
+     * @param info      of the stream
+     * @param preferHls whether to use the HLS stream of YouTube videos, if there is one
+     * @return the source to use or null if none could be found
+     */
+    @Nullable
+    public MediaSource resolve(@NonNull final StreamInfo info, final boolean preferHls) {
         final MediaSource liveSource = PlaybackResolver.maybeBuildLiveMediaSource(dataSource, info);
         if (liveSource != null) {
             streamSourceType = SourceType.LIVE_STREAM;
@@ -94,6 +104,14 @@ public class VideoPlaybackResolver implements PlaybackResolver {
                 ListHelper.getAudioFormatIndex(context, audioStreamsList, audioTrack);
         final MediaItemTag tag =
                 StreamInfoTag.of(info, videoStreamsList, videoIndex, audioStreamsList, audioIndex);
+
+        // It contains the sound, too. The player keeps to the quality selected in the tag. There is
+        // no menu for the audio track, because it could not choose one of the HLS stream.
+        final MediaSource hlsSource = preferHls && videoIndex >= 0
+                ? PlaybackResolver.maybeBuildYoutubeHlsMediaSource(dataSource, info,
+                        StreamInfoTag.of(info, videoStreamsList, videoIndex, List.of(), -1))
+                : null;
+
         @Nullable final VideoStream video = tag.getMaybeQuality()
                 .map(MediaItemTag.Quality::getSelectedVideoStream)
                 .orElse(null);
@@ -101,7 +119,9 @@ public class VideoPlaybackResolver implements PlaybackResolver {
                 .map(MediaItemTag.AudioTrack::getSelectedAudioStream)
                 .orElse(null);
 
-        if (video != null) {
+        if (hlsSource != null) {
+            mediaSources.add(hlsSource);
+        } else if (video != null) {
             try {
                 final MediaSource streamSource = PlaybackResolver.buildMediaSource(
                         dataSource, video, info, PlaybackResolver.cacheKeyOf(info, video), tag);
@@ -114,7 +134,10 @@ public class VideoPlaybackResolver implements PlaybackResolver {
 
         // Use the audio stream if there is no video stream, or
         // merge with audio stream in case if video does not contain audio
-        if (audio != null && (video == null || video.isVideoOnly() || audioTrack != null)) {
+        if (hlsSource != null) {
+            // The video can be turned off without loading another source
+            streamSourceType = SourceType.VIDEO_WITH_SEPARATED_AUDIO;
+        } else if (audio != null && (video == null || video.isVideoOnly() || audioTrack != null)) {
             try {
                 final MediaSource audioSource = PlaybackResolver.buildMediaSource(
                         dataSource, audio, info, PlaybackResolver.cacheKeyOf(info, audio), tag);

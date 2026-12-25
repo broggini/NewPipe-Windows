@@ -118,5 +118,8 @@ in it yet. Right now this is one fix: playlists with deleted or private videos n
 - The Windows app downloads music, but no videos. The list of downloads is empty again after a restart, and
   unfinished songs have to be started again.
 - On YouTube, the player can only jump to the beginning of a segment (every 5 to 8 seconds).
+- YouTube often refuses to deliver the rest of a video (HTTP 403, NewPipe issue 13824). The Android app then loads
+  it again at the same position as HLS stream, which the Windows app always uses. Such a video has no menu for the
+  audio track, and in the background it needs as much data as with the picture.
 - Age-restricted videos and videos for members do not play.
 - NewPipe does not accept contributions made with AI. Do not open issues or pull requests there for this code.

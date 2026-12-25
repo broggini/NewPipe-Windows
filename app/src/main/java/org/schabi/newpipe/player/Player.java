@@ -80,6 +80,7 @@ import com.google.android.exoplayer2.text.CueGroup;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
+import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.video.VideoSize;
 
 import org.schabi.newpipe.MainActivity;
@@ -121,12 +122,14 @@ import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SerializedCache;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.image.CoilHelper;
 
+import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -222,6 +225,8 @@ public final class Player implements PlaybackListener, Listener {
     private final VideoPlaybackResolver videoResolver;
     @NonNull
     private final AudioPlaybackResolver audioResolver;
+    @NonNull
+    private final RefusedStreams refusedStreams = new RefusedStreams();
 
     private final PlayerService service; //TODO try to remove and replace everything with context
 
@@ -1391,6 +1396,7 @@ public final class Player implements PlaybackListener, Listener {
                     Optional.ofNullable(currentMetadata)
                             .flatMap(MediaItemTag::getMaybeAudioTrack).orElse(null);
             currentMetadata = tag;
+            limitVideoSizeToSelectedQuality();
 
             if (!currentMetadata.getErrors().isEmpty()) {
                 // new errors might have been added even if previousInfo == tag.getMaybeStreamInfo()
@@ -1567,8 +1573,15 @@ public final class Player implements PlaybackListener, Listener {
                 // switching to the buffering state
                 onBuffering();
                 break;
-            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_BAD_HTTP_STATUS:
+                if (reloadRefusedStream(error)) {
+                    isCatchableException = true;
+                    onBuffering();
+                } else if (!exoPlayerIsNull() && playQueue != null) {
+                    playQueue.error();
+                }
+                break;
+            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_FILE_NOT_FOUND:
             case ERROR_CODE_IO_NO_PERMISSION:
             case ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED:
@@ -1604,6 +1617,57 @@ public final class Player implements PlaybackListener, Listener {
         if (fragmentListener != null) {
             fragmentListener.onPlayerError(error, isCatchableException);
         }
+    }
+
+    /**
+     * Loads the current stream again, at the same position, if the service refused to deliver it.
+     *
+     * @param error the error of the player
+     * @return whether the stream is being loaded again
+     * @see RefusedStreams
+     */
+    private boolean reloadRefusedStream(@NonNull final PlaybackException error) {
+        if (!(error.getCause() instanceof HttpDataSource.InvalidResponseCodeException)
+                || ((HttpDataSource.InvalidResponseCodeException) error.getCause()).responseCode
+                != HttpURLConnection.HTTP_FORBIDDEN
+                || exoPlayerIsNull() || playQueue == null) {
+            return false;
+        }
+        final PlayQueueItem item = playQueue.getItem();
+        if (item == null) {
+            return false;
+        }
+
+        final long position = Math.max(0, simpleExoPlayer.getCurrentPosition());
+        if (!refusedStreams.onRefused(item.getServiceId(), item.getUrl(), position,
+                !audioPlayerSelected() && !isAudioOnly)) {
+            return false;
+        }
+
+        // The refused URLs must not be used again
+        InfoCache.getInstance().removeInfo(item.getServiceId(), item.getUrl(),
+                InfoCache.Type.STREAM);
+        if (!isLive()) {
+            // The duration is not known if not even the beginning was delivered, so the method
+            // without parameters cannot be used
+            setRecovery(playQueue.getIndex(), position);
+        }
+        reloadPlayQueueManager();
+        return true;
+    }
+
+    /**
+     * HLS streams contain all qualities, and ExoPlayer chooses one of them. Do not let it take a
+     * higher one than selected. This has no effect on other sources, which have a single quality.
+     */
+    private void limitVideoSizeToSelectedQuality() {
+        final DefaultTrackSelector.Parameters.Builder parameters =
+                trackSelector.buildUponParameters().clearVideoSizeConstraints();
+        getSelectedVideoStream()
+                .filter(video -> video.getWidth() > 0 && video.getHeight() > 0)
+                .ifPresent(video ->
+                        parameters.setMaxVideoSize(video.getWidth(), video.getHeight()));
+        trackSelector.setParameters(parameters);
     }
 
     private void createErrorNotification(@NonNull final PlaybackException error) {
@@ -2022,8 +2086,11 @@ public final class Player implements PlaybackListener, Listener {
     @Override // own playback listener
     @Nullable
     public MediaSource sourceOf(final PlayQueueItem item, final StreamInfo info) {
+        final boolean preferHls =
+                refusedStreams.isHlsPreferred(item.getServiceId(), item.getUrl());
+
         if (audioPlayerSelected()) {
-            return audioResolver.resolve(info);
+            return audioResolver.resolve(info, preferHls);
         }
 
         if (isAudioOnly && videoResolver.getStreamSourceType().orElse(
@@ -2032,7 +2099,7 @@ public final class Player implements PlaybackListener, Listener {
             // If the current info has only video streams with audio and if the stream is played as
             // audio, we need to use the audio resolver, otherwise the video stream will be played
             // in background.
-            return audioResolver.resolve(info);
+            return audioResolver.resolve(info, preferHls);
         }
 
         // Even if the stream is played in background, we need to use the video resolver if the
@@ -2042,7 +2109,7 @@ public final class Player implements PlaybackListener, Listener {
         // Note that the video is not fetched when the app is in background because the video
         // renderer is fully disabled (see useVideoAndSubtitles method), except for HLS streams
         // (see https://github.com/google/ExoPlayer/issues/9282).
-        return videoResolver.resolve(info);
+        return videoResolver.resolve(info, preferHls);
     }
 
     public void disablePreloadingOfCurrentTrack() {

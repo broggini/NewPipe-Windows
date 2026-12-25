@@ -256,6 +256,34 @@ public interface PlaybackResolver extends Resolver<StreamInfo, MediaSource> {
     //endregion
 
 
+    //region HLS streams of YouTube videos
+    /**
+     * Builds the source for the HLS stream of a YouTube video, which contains the picture in all
+     * qualities and the sound.
+     *
+     * @param dataSource the data source to use
+     * @param info       the video
+     * @param metadata   the metadata of the source
+     * @return the source, or null if this is not a YouTube video or if it has no HLS stream
+     */
+    @Nullable
+    static MediaSource maybeBuildYoutubeHlsMediaSource(final PlayerDataSource dataSource,
+                                                       final StreamInfo info,
+                                                       final MediaItemTag metadata) {
+        final String hlsUrl = info.getHlsUrl();
+        if (info.getServiceId() != ServiceList.YouTube.getServiceId()
+                || hlsUrl == null || hlsUrl.isEmpty()) {
+            return null;
+        }
+        return dataSource.getYoutubeVodHlsMediaSourceFactory().createMediaSource(
+                new MediaItem.Builder()
+                        .setTag(metadata)
+                        .setUri(Uri.parse(hlsUrl))
+                        .build());
+    }
+    //endregion
+
+
     //region Generic media sources
     static MediaSource buildMediaSource(final PlayerDataSource dataSource,
                                         final Stream stream,
