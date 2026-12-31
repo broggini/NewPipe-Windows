@@ -20,7 +20,7 @@ plugins {
     `java-library`
 }
 
-val patchedVersion = "87dea8c68c654025d6eeb8dea80f1c211c2f5d32"
+val patchedVersion = "61aec463538cd31de4751d9ee501fdce5b402564"
 check(libs.versions.teamnewpipe.newpipe.extractor.get() == patchedVersion) {
     "extractorPatch holds classes of NewPipe Extractor $patchedVersion, but the version in " +
         "libs.versions.toml is different. See extractorPatch/build.gradle.kts."
@@ -40,7 +40,7 @@ dependencies {
     runtimeOnly(libs.newpipe.nanojson)
     runtimeOnly(libs.jsoup)
     runtimeOnly("com.google.code.findbugs:jsr305:3.0.2")
-    runtimeOnly("com.google.protobuf:protobuf-javalite:4.37.0")
+    runtimeOnly("com.google.protobuf:protobuf-javalite:4.37.1")
     runtimeOnly("org.mozilla:rhino:1.8.1")
     runtimeOnly("org.mozilla:rhino-engine:1.8.1")
 

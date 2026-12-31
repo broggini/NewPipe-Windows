@@ -1,4 +1,4 @@
-// Copy of the class in NewPipe Extractor 87dea8c68c654025d6eeb8dea80f1c211c2f5d32, see
+// Copy of the class in NewPipe Extractor 61aec463538cd31de4751d9ee501fdce5b402564, see
 // extractorPatch/build.gradle.kts. Only change: isAd() also skips unavailable videos.
 package org.schabi.newpipe.extractor.services.youtube.extractors;
 
