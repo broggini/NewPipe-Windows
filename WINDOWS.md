@@ -9,6 +9,9 @@ A personal fork of [NewPipe](https://github.com/TeamNewPipe/NewPipe) (GPL-3.0) w
 | Android app "NewPipe Sync" | `dist\NewPipe-Sync.apk` | Android 6 or newer, can be installed next to the original |
 | Sync server | `dist\sync-server` | Node.js 22.13 or newer, or Docker; Tailscale for other devices |
 
+All three can also be downloaded ready to use from the
+[releases](https://github.com/broggini/NewPipe-Windows/releases) (`windows-v...` and `android-v...`).
+
 The commands below are meant for PowerShell in the folder of this project.
 
 ## Setting up the online profile

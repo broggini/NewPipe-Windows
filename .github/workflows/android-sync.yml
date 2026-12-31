@@ -9,7 +9,7 @@ on:
   push:
     branches: [windows-sync]
     tags: ['android-v*']
-    paths-ignore: ['**.md', 'desktopApp/**', 'syncServer/**', 'fastlane/**']
+    paths-ignore: ['**.md', 'desktopApp/**', 'syncServer/**', 'fastlane/**', '.github/workflows/**']
 
 permissions:
   contents: write

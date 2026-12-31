@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds and tests the Windows app on a Windows runner (it cannot be built on Linux).
-# A tag "windows-v*" also publishes a release with NewPipe-Windows.zip.
+# Every successful build of windows-sync is published as a release with NewPipe-Windows.zip.
 name: Windows app
 
 on:
@@ -8,7 +8,7 @@ on:
   push:
     branches: [windows-sync]
     tags: ['windows-v*']
-    paths-ignore: ['**.md', 'app/**', 'fastlane/**']
+    paths-ignore: ['**.md', 'app/**', 'fastlane/**', '.github/workflows/android-sync.yml']
 
 permissions:
   contents: write
@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The version is the number of commits
 
       - uses: actions/setup-java@v4
         with:
@@ -57,7 +59,18 @@ jobs:
           retention-days: 30
 
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/windows-v')
+        if: github.ref == 'refs/heads/windows-sync' || startsWith(github.ref, 'refs/tags/windows-v')
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" NewPipe-Windows.zip newpipe-sync-server.zip --title "${{ github.ref_name }}" --notes "Windows app and sync server built from ${{ github.sha }}."
+        run: |
+          version="$(git rev-list --count HEAD)"
+          tag="windows-v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag has been published already"
+            exit 0
+          fi
+          gh release create "$tag" NewPipe-Windows.zip newpipe-sync-server.zip --target "$GITHUB_SHA" --latest \
+            --title "NewPipe for Windows $version and sync server" \
+            --notes "Unofficial, not made by TeamNewPipe. Unpack NewPipe-Windows.zip and start NewPipe.exe; needs VLC (64 bit). Built from $GITHUB_SHA."
