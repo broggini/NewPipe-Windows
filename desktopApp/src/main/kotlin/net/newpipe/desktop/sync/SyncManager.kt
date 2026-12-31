@@ -170,7 +170,7 @@ class SyncManager(
 
     private fun readStatus(running: Boolean = false, error: String? = null): SyncStatus =
         stateStore.load()
-            ?.let { SyncStatus.SignedIn(it.username, it.serverUrl, it.lastSync, running, error) }
+            ?.let { SyncStatus.SignedIn(it.username, SyncClient.displayUrl(it.serverUrl), it.lastSync, running, error) }
             ?: SyncStatus.SignedOut
 
     @OptIn(FlowPreview::class)

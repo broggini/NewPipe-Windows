@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The cases of the earlier Kotlin ServerTest, plus the wire format details the apps rely on.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { request } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { checkCode, loadCertificate } from '../src/certificate.mjs';
 import { Registration, Server } from '../src/server.mjs';
 import { Storage } from '../src/storage.mjs';
 
@@ -142,4 +144,22 @@ test('only the newest 50 revisions are kept', async () => {
   assert.equal(history.length, 50);
   assert.equal(history[0].revision, 55);
   assert.equal(history.at(-1).revision, 6);
+});
+
+test('the home network gets an encrypted entrance with a certificate that stays the same', async () => {
+  const file = join(folder, 'lan-certificate.json');
+  const certificate = loadCertificate(file);
+  assert.deepEqual(loadCertificate(file), certificate);
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.match(checkCode(certificate.cert), /^([0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+
+  const port = await server.listenEncrypted(0, '127.0.0.1', certificate);
+  const status = await new Promise((resolve, reject) => {
+    request({
+      host: '127.0.0.1', port, path: '/api/v1/status', ca: certificate.cert, checkServerIdentity: () => undefined,
+    }, async (response) => resolve(JSON.parse(Buffer.concat(await response.toArray()).toString())))
+      .on('error', reject).end();
+  });
+  assert.equal(status.name, 'newpipe-sync');
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/api/v1/status`));
 });

@@ -294,6 +294,17 @@ class SyncEngineTest {
         assertTrue(!SyncClient.isPrivateHost("8.8.8.8"))
     }
 
+    @Test
+    fun addressesInTheHomeNetworkAreEncryptedOnAndroid() {
+        fun url(input: String) = SyncClient.normalizeEncryptedServerUrl(input)
+        assertEquals("https://192.168.1.5:8788", url(" 192.168.1.5 "))
+        assertEquals("https://192.168.1.5:9000", url("192.168.1.5:9000/"))
+        assertEquals("https://nas:8788", url("nas"))
+        assertEquals("http://localhost:8787", url("localhost:8787"))
+        assertEquals("https://pc.tail1.ts.net", url("pc.tail1.ts.net"))
+        assertEquals("http://10.0.2.2:8787", url("http://10.0.2.2:8787"))
+    }
+
     private companion object {
         fun channel(name: String) = SyncSubscription(0, "https://www.youtube.com/channel/$name", name)
         fun video(id: String) = SyncStream(0, "https://www.youtube.com/watch?v=$id", id)

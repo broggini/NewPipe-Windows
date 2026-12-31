@@ -62,6 +62,7 @@ import net.newpipe.app.preferences.AppearancePreferences
 import net.newpipe.desktop.download.AudioFormat
 import net.newpipe.desktop.extract.Extraction
 import net.newpipe.desktop.sync.SyncStatus
+import net.newpipe.sync.UnknownCertificateException
 import newpipe.desktopapp.generated.resources.Res
 import newpipe.desktopapp.generated.resources.ic_arrow_drop_down
 import org.koin.compose.koinInject
@@ -229,6 +230,9 @@ private fun SignInForm() {
                 password = ""
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: UnknownCertificateException) {
+                server = e.pinnedUrl // Accepted when the user signs in again
+                error = e.message
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             } finally {

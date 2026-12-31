@@ -8,6 +8,13 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
+import javax.net.ssl.X509TrustManager
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 
@@ -15,6 +22,13 @@ open class SyncException(message: String, cause: Throwable? = null) : IOExceptio
 
 /** The session is no longer valid, the user has to sign in again. */
 class SignedOutException(message: String) : SyncException(message)
+
+/**
+ * A server in the home network with a certificate of its own. The user has to compare [checkCode] with
+ * what the server shows, then [pinnedUrl] can be used, which accepts nothing but this certificate.
+ */
+class UnknownCertificateException(val pinnedUrl: String, val checkCode: String) :
+    SyncException("This server is new. Only go on if it shows the check code $checkCode")
 
 interface ProfileApi {
     fun fetch(): ProfileSnapshot
@@ -25,10 +39,17 @@ interface ProfileApi {
 
 /** Blocking client for the sync server. Uses nothing that is not available on Android. */
 class SyncClient(serverUrl: String, private val token: String? = null) : ProfileApi {
-    private val baseUrl = normalizeServerUrl(serverUrl)
+    private val baseUrl = displayUrl(normalizeServerUrl(serverUrl))
+    private val fingerprint = serverUrl.substringAfter('#', "").ifEmpty { null }
 
+    /** @throws UnknownCertificateException for a server in the home network that is not known yet */
     fun status(): ServerStatus {
-        val status = call("GET", "status", ServerStatus.serializer()).body
+        val status = try {
+            call("GET", "status", ServerStatus.serializer()).body
+        } catch (e: SyncException) {
+            val found = if (e.cause is SSLException) readFingerprint() else null
+            throw if (found == null) e else UnknownCertificateException("$baseUrl#$found", checkCode(found))
+        }
         if (status?.name != ServerStatus.SERVER_NAME) {
             throw SyncException("There is no NewPipe sync server at $baseUrl")
         }
@@ -58,6 +79,47 @@ class SyncClient(serverUrl: String, private val token: String? = null) : Profile
         acceptConflict = true
     ).body?.revision
 
+    /** The certificate of a private server that has none from a public authority. Sends no data. */
+    private fun readFingerprint(): String? {
+        if (fingerprint != null || !isPrivateHost(URI(baseUrl).host)) return null
+        var found: String? = null
+        val connection = URI(baseUrl).toURL().openConnection() as? HttpsURLConnection ?: return null
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = CONNECT_TIMEOUT_MS
+        connection.useCertificateCheck {
+            found = it
+            throw CertificateException("Only looking")
+        }
+        try {
+            connection.connect()
+        } catch (_: IOException) {
+            // Always happens, because the certificate is never accepted here
+        } finally {
+            connection.disconnect()
+        }
+        return found
+    }
+
+    private fun HttpsURLConnection.useCertificateCheck(decide: (String) -> Unit) {
+        val context = SSLContext.getInstance("TLS")
+        context.init(null, arrayOf(CertificateCheck(decide)), null)
+        sslSocketFactory = context.socketFactory
+    }
+
+    /** Leaves the decision to [decide], which gets the fingerprint of the server's certificate. */
+    private class CertificateCheck(private val decide: (String) -> Unit) : X509TrustManager {
+        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
+            val hash = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded)
+            decide(hash.joinToString("") { "%02x".format(it) })
+        }
+
+        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) {
+            throw CertificateException("Not a server")
+        }
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+    }
+
     private fun <T> encode(serializer: KSerializer<T>, value: T) =
         SyncJson.encodeToString(serializer, value).toByteArray()
 
@@ -72,6 +134,17 @@ class SyncClient(serverUrl: String, private val token: String? = null) : Profile
     ): Reply<T> {
         val connection = URI("$baseUrl/api/v1/$path").toURL().openConnection() as HttpURLConnection
         try {
+            if (fingerprint != null) {
+                // Without this protection the token must not be sent
+                if (connection !is HttpsURLConnection) throw SyncException("Use https:// for this server")
+                connection.useCertificateCheck {
+                    if (it != fingerprint) {
+                        throw CertificateException("This is not the server you signed in to")
+                    }
+                }
+                // The name does not matter, because only this one certificate is accepted
+                connection.setHostnameVerifier { _, _ -> true }
+            }
             connection.requestMethod = method
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
@@ -119,6 +192,30 @@ class SyncClient(serverUrl: String, private val token: String? = null) : Profile
     companion object {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 60_000
+        private const val HOME_NETWORK_PORT = 8788
+
+        /** The address without the fingerprint of the certificate that may follow it. */
+        fun displayUrl(serverUrl: String): String = serverUrl.substringBefore('#')
+
+        /** The same as checkCode in certificate.mjs of the server. */
+        internal fun checkCode(fingerprint: String): String =
+            fingerprint.take(16).uppercase().chunked(4).joinToString("-")
+
+        /**
+         * Like [normalizeServerUrl], but takes an address in the home network without `http://` as the
+         * encrypted entrance of the server, for Android, which refuses unencrypted connections.
+         */
+        fun normalizeEncryptedServerUrl(input: String): String {
+            val address = input.trim().trimEnd('/')
+            val host = address.substringBeforeLast(':')
+            return normalizeServerUrl(
+                when {
+                    "://" in address || !isPrivateHost(host) || host == "localhost" -> address
+                    ':' in address -> "https://$address"
+                    else -> "https://$address:$HOME_NETWORK_PORT"
+                }
+            )
+        }
 
         /**
          * Completes what the user typed and refuses to send a password unencrypted over the

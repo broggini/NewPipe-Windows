@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { createServer } from 'node:http';
+import { createServer as createEncryptedServer } from 'node:https';
 import { verifyPassword } from './passwords.mjs';
 import { InvalidRequest, readCredentials, readRestore, readUpload } from './profile.mjs';
 
@@ -49,9 +50,21 @@ export class Server {
     });
   }
 
-  close() {
-    this.http.closeAllConnections?.();
-    return new Promise((resolve) => this.http.close(() => resolve()));
+  /** A second, encrypted entrance for the home network. @returns the port */
+  listenEncrypted(port, host, { cert, key }) {
+    this.https = createEncryptedServer({ cert, key }, (request, response) => this.handle(request, response));
+    this.https.requestTimeout = 120_000;
+    return new Promise((resolve, reject) => {
+      this.https.once('error', reject);
+      this.https.listen(port, host, () => resolve(this.https.address().port));
+    });
+  }
+
+  async close() {
+    await Promise.all([this.http, this.https].filter(Boolean).map((server) => {
+      server.closeAllConnections?.();
+      return new Promise((resolve) => server.close(() => resolve()));
+    }));
   }
 
   async handle(request, response) {

@@ -39,6 +39,9 @@ The commands below are meant for PowerShell in the folder of this project.
    Then sign in under **Settings › Online profile** with the `https://` address. Android refuses
    unencrypted addresses.
 
+A device in the home network, such as a TV, does not need Tailscale if the server listens there as well: see
+`NEWPIPE_SYNC_LAN_PORT` in [syncServer/README.md](syncServer/README.md).
+
 For the Windows Subsystem for Android, switch on developer mode in its settings, then:
 
 ```powershell

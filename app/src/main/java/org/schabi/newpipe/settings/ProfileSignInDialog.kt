@@ -13,6 +13,7 @@ import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import net.newpipe.sync.SyncException
+import net.newpipe.sync.UnknownCertificateException
 import org.schabi.newpipe.R
 import org.schabi.newpipe.databinding.DialogProfileSignInBinding
 import org.schabi.newpipe.sync.ProfileSync
@@ -20,6 +21,9 @@ import org.schabi.newpipe.sync.ProfileSync
 /** Asks for server, user name and password, and stays open until the sign-in has succeeded. */
 class ProfileSignInDialog : DialogFragment() {
     private var binding: DialogProfileSignInBinding? = null
+
+    /** What was typed as server, and the address with the certificate the user was asked about. */
+    private var askedAbout: Pair<String, String>? = null
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val binding = DialogProfileSignInBinding.inflate(layoutInflater).also { binding = it }
@@ -56,12 +60,18 @@ class ProfileSignInDialog : DialogFragment() {
             return
         }
 
+        // Pressing the button again after the question confirms the server
+        val confirmed = askedAbout?.takeIf { it.first == server }?.second
         setBusy(true)
         lifecycleScope.launch {
             try {
                 ProfileSync.getInstance(requireContext())
-                    .signIn(server, username, password, register)
+                    .signIn(confirmed ?: server, username, password, register)
                 dismissAllowingStateLoss()
+            } catch (e: UnknownCertificateException) {
+                askedAbout = server to e.pinnedUrl
+                setBusy(false)
+                showError(getString(R.string.profile_check_code, e.checkCode))
             } catch (e: SyncException) {
                 setBusy(false)
                 showError(e.message.orEmpty())

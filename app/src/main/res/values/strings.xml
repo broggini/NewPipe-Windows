@@ -168,6 +168,7 @@
     <string name="profile_password">Password</string>
     <string name="profile_fill_in_everything">Please fill in all three fields</string>
     <string name="profile_https_required">Android only allows encrypted connections, please use an address that starts with https://</string>
+    <string name="profile_check_code">This server is new to this device. Its check code is\n%1$s\nIf your server shows the same code, press the button again to sign in.</string>
     <string name="profile_sync_now">Sync now</string>
     <string name="profile_syncing">Syncing…</string>
     <string name="profile_last_sync">Last sync: %1$s</string>

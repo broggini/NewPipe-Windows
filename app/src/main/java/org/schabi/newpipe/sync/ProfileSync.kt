@@ -92,7 +92,7 @@ class ProfileSync private constructor(private val context: Context) {
     }
 
     private fun readStatus(running: Boolean = false, error: String? = null): ProfileStatus = stateStore.load()
-        ?.let { ProfileStatus.SignedIn(it.username, it.serverUrl, it.lastSync, running, error) }
+        ?.let { ProfileStatus.SignedIn(it.username, SyncClient.displayUrl(it.serverUrl), it.lastSync, running, error) }
         ?: ProfileStatus.SignedOut
 
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -142,10 +142,13 @@ class ProfileSync private constructor(private val context: Context) {
         mutableStatus.value = readStatus(error = error)
     }
 
-    /** @throws SyncException with a message for the user */
+    /**
+     * @throws net.newpipe.sync.UnknownCertificateException if the user has to confirm the server first
+     * @throws SyncException with a message for the user
+     */
     suspend fun signIn(serverUrl: String, username: String, password: String, register: Boolean) {
         withContext(Dispatchers.IO) {
-            val url = SyncClient.normalizeServerUrl(serverUrl)
+            val url = SyncClient.normalizeEncryptedServerUrl(serverUrl)
             requireAllowed(url)
             val client = SyncClient(url)
             client.status() // Make sure that the password is sent to the right kind of server

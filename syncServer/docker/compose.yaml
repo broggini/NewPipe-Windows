@@ -12,7 +12,10 @@ services:
       # Only reachable from this computer. "tailscale serve --bg 8787" makes it available to your
       # other devices, with encryption.
       - "127.0.0.1:8787:8787"
+      # For devices in the home network without Tailscale, together with NEWPIPE_SYNC_LAN_PORT below
+      # - "8788:8788"
     environment:
+      # NEWPIPE_SYNC_LAN_PORT: "8788"
       # first: the first account can be created from the apps, then no more
       # open: everybody who can reach the server can create an account
       # closed: accounts are only created with "docker compose run --rm sync add-user NAME"

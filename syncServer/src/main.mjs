@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { checkCode, loadCertificate } from './certificate.mjs';
 import { checkNewAccount, Registration, Server } from './server.mjs';
 import { Storage } from './storage.mjs';
 
@@ -16,6 +17,9 @@ Passwords are read from standard input.
 Environment:
   NEWPIPE_SYNC_HOST          address to listen on (default 127.0.0.1)
   NEWPIPE_SYNC_PORT          port to listen on (default 8787, 0 picks a free one)
+  NEWPIPE_SYNC_LAN_PORT      also listen on this port for the home network, encrypted (8788 is what the
+                             Android app expects; off by default)
+  NEWPIPE_SYNC_LAN_HOST      address for that (default 0.0.0.0)
   NEWPIPE_SYNC_DATA          data folder (default ./data)
   NEWPIPE_SYNC_REGISTRATION  first: only the first account can be created from the apps (default)
                              open: anybody who can reach the server can create an account
@@ -40,7 +44,8 @@ const env = process.env;
 const args = process.argv.slice(2);
 const known = args.length === 0 || (args.length === 2 && ['add-user', 'set-password', 'delete-user'].includes(args[0]));
 if (!known) fail(USAGE);
-const storage = new Storage(join(env.NEWPIPE_SYNC_DATA ?? 'data', 'sync.db'));
+const data = env.NEWPIPE_SYNC_DATA ?? 'data';
+const storage = new Storage(join(data, 'sync.db'));
 
 if (args.length === 0) {
   const registration = (env.NEWPIPE_SYNC_REGISTRATION ?? Registration.FIRST).toLowerCase();
@@ -48,6 +53,13 @@ if (args.length === 0) {
   const host = env.NEWPIPE_SYNC_HOST ?? '127.0.0.1';
   const server = new Server(storage, registration);
   const port = await server.listen(Number(env.NEWPIPE_SYNC_PORT ?? 8787), host);
+  let lanMessage;
+  if (env.NEWPIPE_SYNC_LAN_PORT) {
+    const certificate = loadCertificate(join(data, 'lan-certificate.json'));
+    const lanHost = env.NEWPIPE_SYNC_LAN_HOST ?? '0.0.0.0';
+    const lanPort = await server.listenEncrypted(Number(env.NEWPIPE_SYNC_LAN_PORT), lanHost, certificate);
+    lanMessage = `Encrypted for the home network on ${lanHost}:${lanPort}, check code ${checkCode(certificate.cert)}`;
+  }
   const stop = async () => {
     await server.close();
     storage.close();
@@ -56,6 +68,7 @@ if (args.length === 0) {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
   console.log(`NewPipe sync server listening on ${host}:${port}`);
+  if (lanMessage) console.log(lanMessage);
 } else if (args.length === 2 && args[0] === 'add-user') {
   const password = await readPassword();
   const problem = checkNewAccount(args[1], password);

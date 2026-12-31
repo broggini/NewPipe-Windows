@@ -828,6 +828,7 @@
     <string name="channel_tab_podcasts">Podcasts</string>
     <string name="channel_tab_courses">Kurse</string>
     <string name="kao_dialog_warning">Google hat damit begonnen, eine neue Anforderung zur Entwicklerverifizierung für Android durchzusetzen, die die Installation von NewPipe in Brasilien, Indonesien, Singapur und Thailand erschwert; eine weltweite Einführung ist für 2027 geplant.\n\nSofern die Anforderungen nicht geändert werden, könnte es in naher Zukunft schwieriger oder gar unmöglich werden, NewPipe auf zertifizierten Android-Geräten zu installieren.</string>
+    <string name="profile_check_code">Dieser Server ist auf diesem Gerät neu. Sein Prüfcode lautet\n%1$s\nWenn dein Server denselben Code anzeigt, drücke die Taste noch einmal, um dich anzumelden.</string>
     <string name="sync_update_ready">Eine neue Version von NewPipe Sync wurde heruntergeladen. Jetzt installieren?</string>
     <string name="sync_update_install">Installieren</string>
     <string name="sync_update_later">Später</string>
