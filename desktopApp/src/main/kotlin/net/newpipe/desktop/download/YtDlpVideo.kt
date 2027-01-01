@@ -93,7 +93,7 @@ class YtDlpVideo(
             info.uploaderName = channel ?: uploader ?: video.uploader
             info.uploaderUrl = channelUrl ?: video.uploaderUrl ?: uploaderUrl.orEmpty()
             info.duration = duration?.toLong() ?: video.duration
-            info.description = Description(description, Description.PLAIN_TEXT)
+            info.description = Description.of(description, Description.Type.PLAIN_TEXT)
             (thumbnail ?: video.thumbnailUrl)?.let {
                 val level = Image.ResolutionLevel.UNKNOWN
                 info.thumbnails = listOf(Image(it, Image.HEIGHT_UNKNOWN, Image.WIDTH_UNKNOWN, level))
