@@ -4,17 +4,32 @@
 
 package net.newpipe.desktop.manual
 
+import com.russhwolf.settings.PropertiesSettings
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Properties
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.fileSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.newpipe.desktop.data.AppSettings
+import net.newpipe.desktop.data.Database
+import net.newpipe.desktop.data.Library
 import net.newpipe.desktop.data.Video
 import net.newpipe.desktop.download.AudioFormat
 import net.newpipe.desktop.download.Download
 import net.newpipe.desktop.download.ExtractorFetcher
 import net.newpipe.desktop.download.YtDlp
 import net.newpipe.desktop.extract.Extraction
+import net.newpipe.desktop.player.PlayerController
+import net.newpipe.desktop.player.PlayerState
 import net.newpipe.desktop.player.VlcPlayer
 import net.newpipe.desktop.player.selectSource
 import org.schabi.newpipe.extractor.NewPipe
@@ -52,6 +67,8 @@ fun main(args: Array<String>) = runBlocking {
             println("DOWNLOAD FAILED $e")
         }
     }
+    player?.release()
+    args.lastOrNull()?.let { switchOver(it, folder, ytDlp) }
     System.exit(0)
 }
 
@@ -77,4 +94,45 @@ private fun play(player: VlcPlayer, start: () -> Unit): Long {
     start()
     done.await(15, TimeUnit.SECONDS)
     return last
+}
+
+/** Lets the player fail in both ways it can fail, and waits until yt-dlp takes over. */
+private suspend fun switchOver(url: String, folder: Path, ytDlp: YtDlp) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val settings = AppSettings(PropertiesSettings(Properties()))
+    val library = Library(Database(folder.resolve("newpipe.db")))
+    val vlc = VlcPlayer.create() ?: return println("VLC not found")
+    val controller = PlayerController(scope, library, settings, vlc, ytDlp)
+
+    suspend fun waitFor(what: String, condition: (PlayerState) -> Boolean) {
+        val reached = withTimeoutOrNull(60_000) { controller.state.first { condition(it) || it.error != null } }
+        val state = controller.state.value
+        val result = if (reached != null && state.error == null) "OK" else "FAILED"
+        println("SWITCH $result $what | ${state.info?.name} | ${controller.position.value} ms | ${state.error}")
+    }
+
+    val service = NewPipe.getServiceByUrl(url).serviceId
+    // The extractor of another website does not understand the link
+    val wrong = NewPipe.getServices().first { it.serviceId != service }.serviceId
+    withContext(Dispatchers.Main) { controller.play(Video(wrong, url, url)) }
+    waitFor("nothing found") { it.playing && it.usesYtDlp }
+
+    withContext(Dispatchers.Main) { controller.play(Video(service, url, url), startAt = 60_000) }
+    waitFor("normal start") { it.playing && !it.usesYtDlp && it.current?.serviceId == service }
+    delay(5_000)
+    vlc.listener?.onError()
+    delay(1_000)
+    waitFor("first error") { it.playing && !it.usesYtDlp }
+    delay(5_000)
+    vlc.listener?.onError()
+    delay(1_000)
+    waitFor("second error") { it.playing && it.usesYtDlp }
+    delay(5_000)
+    withContext(Dispatchers.Main) { controller.setMaxHeight(480) }
+    delay(1_000)
+    waitFor("other quality") { it.playing && it.usesYtDlp }
+    println("SWITCH quality ${controller.state.value.quality?.label}")
+    vlc.listener?.onError()
+    delay(2_000)
+    println("SWITCH end: ${controller.state.value.error}")
 }
