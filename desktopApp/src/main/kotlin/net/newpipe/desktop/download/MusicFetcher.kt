@@ -6,12 +6,28 @@ package net.newpipe.desktop.download
 
 import java.io.IOException
 import java.nio.file.Path
+import kotlinx.coroutines.CancellationException
 
-/** Downloads one song with yt-dlp, with the options that Seal uses for audio. */
-class MusicFetcher(private val ytDlp: YtDlp) {
+/**
+ * Downloads one song with yt-dlp, with the options that Seal uses for audio. If that fails, NewPipe
+ * Extractor has a try: the two are developed independently, so a change of a website rarely breaks both.
+ */
+class MusicFetcher(private val ytDlp: YtDlp, private val fallback: ExtractorFetcher = ExtractorFetcher()) {
     /** @return the finished file */
     suspend fun fetch(download: Download, temporary: Path, onState: (DownloadState) -> Unit): Path {
         val ffmpeg = ytDlp.ffmpeg ?: throw IOException("FFmpeg is missing, see Settings › Downloads")
+        return withFallback({ fetchWithYtDlp(download, temporary, ffmpeg, onState) }) {
+            onState(DownloadState.Running())
+            fallback.fetch(download, temporary.resolve("fallback"), ffmpeg, onState)
+        }
+    }
+
+    private suspend fun fetchWithYtDlp(
+        download: Download,
+        temporary: Path,
+        ffmpeg: Path,
+        onState: (DownloadState) -> Unit
+    ): Path {
         var file: Path? = null
         var error: String? = null
         val exitCode = ytDlp.run(arguments(download, temporary, ffmpeg, ytDlp.node)) { line ->
@@ -35,6 +51,19 @@ class MusicFetcher(private val ytDlp: YtDlp) {
     }
 
     companion object {
+        /** If nothing works, the error of [first] is the one to show. */
+        suspend fun <T> withFallback(first: suspend () -> T, second: suspend () -> T): T = try {
+            first()
+        } catch (e: IOException) {
+            try {
+                second()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (other: Exception) {
+                throw e.apply { addSuppressed(other) }
+            }
+        }
+
         private const val PROGRESS = "@progress|"
         private const val DOWNLOADED = "@downloaded"
         private const val FINISHED = "@finished|"

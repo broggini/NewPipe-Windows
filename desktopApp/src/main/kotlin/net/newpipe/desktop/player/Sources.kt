@@ -6,8 +6,11 @@ package net.newpipe.desktop.player
 
 import java.io.IOException
 import java.util.Locale
+import net.newpipe.desktop.download.YtDlpVideo
 import net.newpipe.desktop.extract.DesktopDownloader
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
@@ -51,18 +54,16 @@ class NothingPlayableException : Exception("This video has no stream that can be
  */
 fun StreamInfo.selectSource(maxHeight: Int, audioOnly: Boolean): Source {
     val hls = hlsUrl?.ifEmpty { null }
-    if (hls != null) {
-        val userAgent = if (hls.contains(".youtube.com/") || hls.contains(".googlevideo.com/")) {
-            YoutubeParsingHelper.getVisionOsUserAgent(null)
-        } else {
-            null
-        }
-        hlsSource(hls, userAgent, maxHeight, audioOnly)?.let { return it }
-    }
+    if (hls != null) hlsSource(hls, hlsUserAgent(hls), maxHeight, audioOnly)?.let { return it }
     return fileSource(maxHeight, audioOnly)
         ?: (hls ?: dashMpdUrl?.ifEmpty { null })?.let { Source(it) }
         ?: throw NothingPlayableException()
 }
+
+private fun isYouTube(url: String) = url.contains(".youtube.com/") || url.contains(".googlevideo.com/")
+
+private fun hlsUserAgent(url: String): String? =
+    if (isYouTube(url)) YoutubeParsingHelper.getVisionOsUserAgent(null) else null
 
 /** @return the best of [available] that is not larger than wanted, or the smallest one */
 private fun <T> choose(available: List<T>, maxHeight: Int, quality: (T) -> Quality): T? =
@@ -163,19 +164,107 @@ private fun StreamInfo.bestAudio(): AudioStream? = audioStreams.orEmpty()
     .filter { it.isPlayable() }
     .sortedWith(
         // The language the video was made in, not a dubbed version or an audio description
-        compareBy<AudioStream> {
-            when (it.audioTrackType) {
-                null, AudioTrackType.ORIGINAL -> 0
-                AudioTrackType.SECONDARY -> 1
-                AudioTrackType.DUBBED -> 2
-                AudioTrackType.DESCRIPTIVE -> 3
-            }
-        }
+        compareBy<AudioStream> { it.trackRank() }
             .thenBy { it.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP }
             .thenByDescending { it.averageBitrate }
     )
     .firstOrNull()
 
+private fun AudioStream.trackRank(): Int = when (audioTrackType) {
+    null, AudioTrackType.ORIGINAL -> 0
+    AudioTrackType.SECONDARY -> 1
+    AudioTrackType.DUBBED -> 2
+    AudioTrackType.DESCRIPTIVE -> 3
+}
+
 private fun Stream.proxied() = StreamProxy.wrap(content, format?.mimeType)
+
+// endregion
+// region Sound for downloads
+
+enum class SoundCodec { AAC, MP3, OTHER }
+
+/** Sound that FFmpeg can load. */
+data class Sound(val url: String, val codec: SoundCodec, val userAgent: String? = null)
+
+/** Blocks. @return where the sound of this video can be loaded from, in the order to try it */
+fun StreamInfo.sounds(): List<Sound> = buildList {
+    audioStreams.orEmpty()
+        .filter { it.isPlayable() && it.deliveryMethod != DeliveryMethod.DASH }
+        .sortedWith(
+            compareBy<AudioStream> { it.trackRank() }
+                .thenBy { it.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP }
+                // Does not have to be converted
+                .thenBy { it.codec() == SoundCodec.OTHER }
+                .thenByDescending { it.averageBitrate }
+        )
+        .firstOrNull()
+        ?.let { add(Sound(it.proxied(), it.codec(), DesktopDownloader.USER_AGENT)) }
+    // YouTube often refuses to deliver more than the beginning of files, but not of this
+    hlsUrl?.ifEmpty { null }?.let { hls ->
+        val codec = if (isYouTube(hls)) SoundCodec.AAC else SoundCodec.OTHER
+        hlsSource(hls, hlsUserAgent(hls), 0, audioOnly = true)?.let { add(Sound(it.url, codec, it.userAgent)) }
+    }
+}
+
+private fun AudioStream.codec() = when (format) {
+    MediaFormat.M4A -> SoundCodec.AAC
+    MediaFormat.MP3 -> SoundCodec.MP3
+    else -> SoundCodec.OTHER
+}
+
+// endregion
+// region yt-dlp
+
+/**
+ * The same as for [StreamInfo], but with what yt-dlp has found. Here the files come first: yt-dlp
+ * only mentions those that it expects to get, and the HLS stream may be what has just failed.
+ */
+fun YtDlpVideo.selectSource(maxHeight: Int, audioOnly: Boolean): Source {
+    val files = if (isLive == true) null else fileSource(maxHeight, audioOnly)
+    return files ?: hlsSource(maxHeight, audioOnly) ?: throw NothingPlayableException()
+}
+
+private fun YtDlpVideo.fileSource(maxHeight: Int, audioOnly: Boolean): Source? {
+    val files = usableFormats.filter { it.isFile }
+    val videos = files.filter { it.hasPicture && it.height != null }
+        .groupBy { Quality(it.height!!, it.fps?.toInt() ?: 0) }
+        .mapValues { (_, same) -> same.minBy { codecRank(it.videoCodec.orEmpty()) } }
+        .toSortedMap(BEST_FIRST)
+    val audio = files.filter { !it.hasPicture }.sortedWith(
+        compareByDescending<YtDlpVideo.Format> { it.languagePreference ?: -1 }
+            .thenBy { it.id.endsWith("-drc") } // With the loud and quiet parts evened out
+            .thenByDescending { it.bitrate ?: 0.0 }
+    ).firstOrNull()
+    val qualities = videos.keys.toList()
+
+    if (audioOnly || videos.isEmpty()) {
+        val sound = audio ?: files.filter { it.height == null }.maxByOrNull { it.bitrate ?: 0.0 }
+        if (sound != null) return Source(sound.proxied(), userAgent = sound.userAgent, qualities = qualities)
+    }
+    val (quality, video) = choose(videos.entries.toList(), maxHeight) { it.key } ?: return null
+    return Source(
+        url = video.proxied(),
+        audioUrl = if (video.hasSound) null else audio?.proxied(),
+        userAgent = video.userAgent,
+        quality = quality,
+        qualities = qualities
+    )
+}
+
+private fun YtDlpVideo.hlsSource(maxHeight: Int, audioOnly: Boolean): Source? {
+    val parts = usableFormats.filter { it.isHls }
+    return parts.filter { it.manifestUrl != null }.distinctBy { it.manifestUrl }
+        .firstNotNullOfOrNull { hlsSource(it.manifestUrl!!, it.userAgent, maxHeight, audioOnly) }
+        ?: parts.maxByOrNull { it.bitrate ?: 0.0 }?.let { Source(it.url!!, userAgent = it.userAgent) }
+}
+
+private fun YtDlpVideo.Format.proxied(): String {
+    val address = url!!.toHttpUrl()
+    val size = filesize ?: address.queryParameter("clen")?.toLongOrNull()
+    val agent = userAgent
+    if (!address.host.endsWith(".googlevideo.com") || size == null || agent == null) return "$address"
+    return StreamProxy.wrapParts("$address", size, "${if (hasPicture) "video" else "audio"}/$ext", agent)
+}
 
 // endregion

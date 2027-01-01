@@ -33,7 +33,8 @@ object StreamProxy {
     private val POST_BODY = byteArrayOf(0x78, 0)
     private val RANGE = Regex("""bytes=(\d+)-(\d*)""")
 
-    private class Source(val url: String, val size: Long, val mimeType: String)
+    /** @param userAgent if given, parts are requested in the usual way, as yt-dlp does it */
+    private class Source(val url: String, val size: Long, val mimeType: String, val userAgent: String? = null)
 
     private val sources: MutableMap<String, Source> = Collections.synchronizedMap(
         object : LinkedHashMap<String, Source>() {
@@ -66,9 +67,17 @@ object StreamProxy {
     fun wrap(url: String, mimeType: String?): String {
         if (!url.toHttpUrl().encodedPath.startsWith("/videoplayback")) return url
         val size = url.toHttpUrl().queryParameter("clen")?.toLongOrNull() ?: return url
+        return serve(Source(url, size, mimeType ?: "application/octet-stream"))
+    }
+
+    /** The same for a file that yt-dlp has found. YouTube slows down whoever asks for all of it at once. */
+    fun wrapParts(url: String, size: Long, mimeType: String, userAgent: String): String =
+        serve(Source(url, size, mimeType, userAgent))
+
+    private fun serve(source: Source): String {
         // The name cannot be guessed, so web pages are not able to use this server
         val name = UUID.randomUUID().toString()
-        sources[name] = Source(url, size, mimeType ?: "application/octet-stream")
+        sources[name] = source
         return "http://127.0.0.1:${server.address.port}/$name"
     }
 
@@ -156,6 +165,13 @@ object StreamProxy {
 
     private fun open(source: Source, start: Long, end: Long): Response {
         val last = minOf(end, start + CHUNK_SIZE - 1)
+        if (source.userAgent != null) {
+            val request = Request.Builder().url(source.url)
+                .header("Accept-Encoding", "identity")
+                .header("Range", "bytes=$start-$last")
+                .header("User-Agent", source.userAgent)
+            return client.newCall(request.build()).execute()
+        }
         val request = Request.Builder()
             .url("${source.url}&rn=${requestNumber.incrementAndGet()}&range=$start-$last")
             .post(POST_BODY.toRequestBody())

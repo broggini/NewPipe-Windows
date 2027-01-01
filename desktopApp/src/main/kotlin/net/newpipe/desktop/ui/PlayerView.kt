@@ -194,7 +194,12 @@ fun PlayerView(modifier: Modifier = Modifier) {
                 ) { app.openInBrowser(VLC_URL) }
 
                 error != null -> PlayerMessage(error, "Try again", player::retry)
-                state.buffering -> CircularProgressIndicator(color = Color.White)
+                state.buffering -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color.White)
+                    if (state.usesYtDlp && !state.playing) {
+                        Text("Trying it with yt-dlp…", Modifier.padding(top = 12.dp))
+                    }
+                }
             }
             if (player.isAvailable) {
                 AnimatedVisibility(

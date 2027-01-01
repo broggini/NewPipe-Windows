@@ -48,6 +48,7 @@ import net.newpipe.desktop.data.AppFolder
 import net.newpipe.desktop.data.AppSettings
 import net.newpipe.desktop.data.Database
 import net.newpipe.desktop.data.Library
+import net.newpipe.desktop.download.YtDlp
 import net.newpipe.desktop.extract.Extraction
 import net.newpipe.desktop.player.PlayerController
 import net.newpipe.desktop.player.VlcPlayer
@@ -84,12 +85,14 @@ fun main(args: Array<String>) {
     val settings = AppSettings(provideSettings())
     Extraction.init(settings.language, settings.country)
     val library = Library(Database(AppFolder.path.resolve("newpipe.db")))
+    val ytDlp = YtDlp(AppFolder.path.resolve("tools"))
     val app = AppState(
         scope = scope,
         settings = settings,
         library = library,
-        player = PlayerController(scope, library, settings, VlcPlayer.create()),
-        sync = SyncManager(scope, library, FileStateStore(AppFolder.path.resolve("profile.json")))
+        player = PlayerController(scope, library, settings, VlcPlayer.create(), ytDlp),
+        sync = SyncManager(scope, library, FileStateStore(AppFolder.path.resolve("profile.json"))),
+        ytDlp = ytDlp
     )
     app.sync.start()
     args.firstOrNull()?.let { link -> scope.launch { app.openLink(link) } }

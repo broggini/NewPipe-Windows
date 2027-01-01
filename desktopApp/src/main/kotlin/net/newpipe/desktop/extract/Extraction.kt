@@ -234,6 +234,17 @@ object Extraction {
     // endregion
 }
 
+/** Whether another program could get what has failed here. */
+fun Throwable.mayWorkElsewhere(): Boolean = when (this) {
+    is IOException, // No connection
+    is AgeRestrictedContentException,
+    is GeographicRestrictionException,
+    is PaidContentException,
+    is PrivateContentException -> false
+
+    else -> true
+}
+
 /** What to tell the user. */
 fun Throwable.userMessage(): String = when (this) {
     is NothingPlayableException -> message!!
