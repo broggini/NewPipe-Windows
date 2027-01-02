@@ -121,6 +121,14 @@ tasks.register<JavaExec>("checkPlayback") {
     classpath = sourceSets.test.get().runtimeClasspath
 }
 
+// ./gradlew :desktopApp:checkFallback --args="URL ..."
+tasks.register<JavaExec>("checkFallback") {
+    group = "verification"
+    description = "Plays the given videos with yt-dlp and downloads their sound without it"
+    mainClass = "net.newpipe.desktop.manual.FallbackCheckKt"
+    classpath = sourceSets.test.get().runtimeClasspath
+}
+
 // ./gradlew :desktopApp:checkInterface --args="FOLDER [WIDTHxHEIGHT [STEP ...]]"
 tasks.register<JavaExec>("checkInterface") {
     group = "verification"

@@ -15,17 +15,16 @@ import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.inputStream
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.outputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import net.newpipe.desktop.extract.DesktopDownloader
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
 /**
@@ -113,23 +112,31 @@ class YtDlp(private val folder: Path) {
      * @return the exit code
      */
     suspend fun run(arguments: List<String>, onLine: (String) -> Unit): Int =
-        suspendCancellableCoroutine { continuation ->
-            val process = ProcessBuilder(listOf(program.toString(), "--encoding", "utf-8") + arguments)
-                .redirectErrorStream(true).start()
-            continuation.invokeOnCancellation { stop(process) }
-            process.outputStream.close()
-            thread(isDaemon = true, name = "yt-dlp") {
-                try {
-                    process.inputStream.bufferedReader().forEachLine(onLine)
-                    continuation.resume(process.waitFor())
-                } catch (e: Exception) {
-                    continuation.resumeWithException(e)
-                }
-            }
+        runProgram(listOf(program.toString(), "--encoding", "utf-8") + arguments, ::stop, onLine)
+
+    /** Finds out where the picture and the sound of a video are, without downloading them. */
+    suspend fun describe(url: String): YtDlpVideo {
+        val link = url.toHttpUrlOrNull() ?: throw IOException("yt-dlp cannot open this address")
+        var answer: String? = null
+        var error: String? = null
+        val arguments = buildList {
+            addAll(listOf("--ignore-config", "--no-playlist", "--no-colors", "--dump-single-json"))
+            node?.let { addAll(listOf("--js-runtimes", "node:$it")) }
+            addAll(listOf("--", "$link"))
         }
+        val exitCode = withTimeoutOrNull(DESCRIBE_TIMEOUT_MS) {
+            run(arguments) { line ->
+                if (line.startsWith("{")) answer = line
+                (MusicFetcher.parse(line) as? MusicFetcher.Event.Error)?.let { error = it.message }
+            }
+        } ?: throw IOException("yt-dlp did not answer in time")
+        return answer?.let(YtDlpVideo::parse)
+            ?: throw IOException(error ?: "yt-dlp has ended with the code $exitCode")
+    }
 
     private companion object {
         const val FILE_NAME = "yt-dlp.exe"
+        const val DESCRIBE_TIMEOUT_MS = 60_000L
         const val RELEASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download"
 
         fun find(name: String, vararg places: Pair<String, String>): Path? {

@@ -412,7 +412,8 @@ private fun DownloadSection() {
             when {
                 progress != null -> "Updating… ${(progress * 100).toInt()} %"
                 !app.ytDlp.isInstalled -> "Is fetched before the first download"
-                else -> "Version ${version ?: "…"}. Update it when downloads stop working."
+                else -> "Version ${version ?: "…"}. Also helps out when a video does not play. " +
+                    "Update it when downloads stop working."
             }
         ) {
             // Windows does not let anyone replace a program that is running

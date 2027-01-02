@@ -42,6 +42,11 @@ jobs:
         working-directory: syncServer
         run: node --test "test/*.test.mjs"
 
+      # Without it, the test that converts songs is skipped
+      - name: FFmpeg for the tests
+        continue-on-error: true
+        run: choco install ffmpeg --no-progress -y
+
       - name: Build and test
         run: ./gradlew --console=plain :syncCore:test :desktopApp:test :extractorPatch:test :desktopApp:createDistributable
 

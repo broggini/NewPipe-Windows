@@ -21,13 +21,34 @@ import kotlinx.coroutines.withContext
 import net.newpipe.desktop.data.AppSettings
 import net.newpipe.desktop.data.Library
 import net.newpipe.desktop.data.Video
+import net.newpipe.desktop.download.YtDlp
+import net.newpipe.desktop.download.YtDlpVideo
 import net.newpipe.desktop.extract.Extraction
+import net.newpipe.desktop.extract.mayWorkElsewhere
 import net.newpipe.desktop.extract.userMessage
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.SubtitlesStream
 
 enum class Repeat { OFF, ALL, ONE }
+
+/** The ways to get a video, one after the other until it plays. */
+enum class Attempt {
+    FIRST,
+
+    /** Most likely the media URL has expired while the video was paused. */
+    REFRESHED,
+
+    /** What NewPipe Extractor finds does not play, but yt-dlp goes about it differently. */
+    YT_DLP;
+
+    /** @return null if there is nothing else to try */
+    fun next(hasYtDlp: Boolean): Attempt? = when (this) {
+        FIRST -> REFRESHED
+        REFRESHED -> YT_DLP.takeIf { hasYtDlp }
+        YT_DLP -> null
+    }
+}
 
 data class PlayerState(
     val queue: List<Video> = emptyList(),
@@ -39,6 +60,8 @@ data class PlayerState(
     val subtitle: SubtitlesStream? = null,
     val playing: Boolean = false,
     val buffering: Boolean = false,
+    /** Whether yt-dlp stands in for NewPipe Extractor. */
+    val usesYtDlp: Boolean = false,
     val finished: Boolean = false,
     val error: String? = null,
     val duration: Long = 0,
@@ -57,7 +80,8 @@ class PlayerController(
     private val scope: CoroutineScope,
     private val library: Library,
     private val settings: AppSettings,
-    private val player: VlcPlayer?
+    private val player: VlcPlayer?,
+    private val ytDlp: YtDlp? = null
 ) {
     private val mutableState = MutableStateFlow(
         PlayerState(volume = settings.volume, audioOnly = settings.audioOnly)
@@ -75,7 +99,13 @@ class PlayerController(
     private var loading: Job? = null
     private var source: Source? = null
     private var segmentStarts: List<Long> = emptyList()
-    private var retried = false
+    private var attempt = Attempt.FIRST
+    private var described: Described? = null
+
+    /** What yt-dlp has found for the current video, because it takes some seconds to ask it. */
+    private class Described(val video: YtDlpVideo, val time: Long = System.currentTimeMillis())
+
+    private val hasYtDlp get() = player != null && ytDlp?.isInstalled == true
 
     init {
         player?.listener = object : VlcPlayer.Listener {
@@ -100,9 +130,10 @@ class PlayerController(
             override fun onDuration(milliseconds: Long) =
                 mutableState.update { if (milliseconds > 0) it.copy(duration = milliseconds) else it }
 
-            override fun onFinished() = onUi { finished() }
+            override fun onFinished() = onUi { if (source != null) finished() }
 
-            override fun onError() = onUi { retryOrFail() }
+            // Without a source it is about a video that has been given up already
+            override fun onError() = onUi { if (source != null) retryOrFail() }
         }
         StreamProxy.onRefused = { url ->
             onUi { if (url == source?.url || url == source?.audioUrl) retryOrFail() }
@@ -215,7 +246,7 @@ class PlayerController(
     private fun open(
         index: Int,
         startAt: Long? = null,
-        fresh: Boolean = false,
+        attempt: Attempt = Attempt.FIRST,
         keepInfo: Boolean = false
     ) {
         val video = state.value.queue.getOrNull(index) ?: return
@@ -223,7 +254,8 @@ class PlayerController(
         player?.stop()
         source = null
         mutablePosition.value = startAt ?: 0
-        if (!fresh) retried = false
+        this.attempt = attempt
+        if (!keepInfo) described = null
         mutableState.update {
             it.copy(
                 index = index,
@@ -233,6 +265,7 @@ class PlayerController(
                 subtitle = if (keepInfo) it.subtitle else null,
                 playing = false,
                 buffering = true,
+                usesYtDlp = attempt == Attempt.YT_DLP,
                 finished = false,
                 error = null,
                 duration = video.duration.coerceAtLeast(0) * 1000
@@ -240,22 +273,27 @@ class PlayerController(
         }
         loading = scope.launch {
             try {
-                val info = Extraction.stream(video.serviceId, video.url, fresh)
-                // Lists and links do not contain everything
-                val complete = Video(info)
-                mutableState.update { state ->
-                    val queue = state.queue.mapIndexed { i, queued ->
-                        if (i == index) complete.copy(url = queued.url) else queued
+                val selected = try {
+                    if (attempt == Attempt.YT_DLP) selectWithYtDlp(index, video) else select(index, video)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (attempt == Attempt.YT_DLP || !hasYtDlp || !e.mayWorkElsewhere()) throw e
+                    this@PlayerController.attempt = Attempt.YT_DLP
+                    mutableState.update { it.copy(usesYtDlp = true) }
+                    try {
+                        selectWithYtDlp(index, video)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (other: Exception) {
+                        throw e.apply { addSuppressed(other) }
                     }
-                    state.copy(info = info, queue = queue)
                 }
-                if (player == null) {
+                if (player == null || selected == null) {
                     mutableState.update { it.copy(buffering = false) }
                     return@launch
                 }
-                val selected = withContext(Dispatchers.IO) {
-                    info.selectSource(settings.maxHeight, state.value.audioOnly)
-                }
+                val complete = state.value.info?.let { Video(it) } ?: video
                 val start = withContext(Dispatchers.IO) {
                     if (settings.keepHistory && !keepInfo) library.addToHistory(complete)
                     startAt ?: resumePosition(complete)
@@ -275,6 +313,35 @@ class PlayerController(
         }
     }
 
+    private fun show(index: Int, info: StreamInfo) {
+        // Lists and links do not contain everything
+        val complete = Video(info)
+        mutableState.update { state ->
+            val queue = state.queue.mapIndexed { i, queued ->
+                if (i == index) complete.copy(url = queued.url) else queued
+            }
+            state.copy(info = info, queue = queue)
+        }
+    }
+
+    /** @return null if there is no player */
+    private suspend fun select(index: Int, video: Video): Source? {
+        val info = Extraction.stream(video.serviceId, video.url, fresh = attempt == Attempt.REFRESHED)
+        show(index, info)
+        if (player == null) return null
+        return withContext(Dispatchers.IO) { info.selectSource(settings.maxHeight, state.value.audioOnly) }
+    }
+
+    private suspend fun selectWithYtDlp(index: Int, video: Video): Source? {
+        val program = ytDlp ?: return null
+        val known = described?.takeIf { System.currentTimeMillis() - it.time < DESCRIPTION_VALID_MS }?.video
+        val found = known ?: withContext(Dispatchers.IO) { program.describe(video.url) }
+        if (known == null) described = Described(found)
+        // NewPipe Extractor knows more, if it has found anything
+        if (state.value.info == null) show(index, found.toInfo(video))
+        return withContext(Dispatchers.IO) { found.selectSource(settings.maxHeight, state.value.audioOnly) }
+    }
+
     private fun resumePosition(video: Video): Long {
         if (video.isLive || !settings.keepHistory) return 0
         val progress = library.progress(video.key) ?: return 0
@@ -283,22 +350,19 @@ class PlayerController(
     }
 
     /** Opens the same video again at the same position, for example with another quality. */
-    private fun reopen(fresh: Boolean = false) {
+    private fun reopen(attempt: Attempt = if (this.attempt == Attempt.YT_DLP) Attempt.YT_DLP else Attempt.FIRST) {
         val video = state.value.current ?: return
-        open(state.value.index, if (video.isLive) 0 else position.value, fresh, keepInfo = true)
+        open(state.value.index, if (video.isLive) 0 else position.value, attempt, keepInfo = true)
     }
 
     private fun retryOrFail() {
-        // Most likely the media URL has expired while the video was paused
-        if (!retried) {
-            retried = true
-            reopen(fresh = true)
-        } else {
-            source = null
-            player?.stop()
-            mutableState.update {
-                it.copy(playing = false, buffering = false, error = "This video could not be played")
-            }
+        val next = attempt.next(hasYtDlp)
+        if (next != null) return reopen(next)
+        source = null
+        player?.stop()
+        val hint = if (hasYtDlp) "" else ". With yt-dlp from Settings › Downloads, NewPipe has another way to try."
+        mutableState.update {
+            it.copy(playing = false, buffering = false, error = "This video could not be played$hint")
         }
     }
 
@@ -307,7 +371,7 @@ class PlayerController(
         val video = current.current ?: return
         // VLC reports the end as well if it loses the connection in the middle of a video
         val remaining = current.duration - position.value
-        if (!video.isLive && current.duration > 0 && remaining > LOST_MS && !retried) {
+        if (!video.isLive && current.duration > 0 && remaining > LOST_MS && attempt.next(hasYtDlp) != null) {
             return retryOrFail()
         }
         mutableState.update { it.copy(playing = false, buffering = false, finished = true) }
@@ -340,7 +404,7 @@ class PlayerController(
         }
     }
 
-    fun retry() = open(state.value.index, fresh = true)
+    fun retry() = open(state.value.index, attempt = Attempt.REFRESHED)
 
     fun seekTo(milliseconds: Long) {
         val current = state.value
@@ -439,6 +503,7 @@ class PlayerController(
         private const val RESTART_MS = 5_000L
         private const val MIN_PROGRESS_MS = 5_000L
         private const val LOST_MS = 10_000L
+        private const val DESCRIPTION_VALID_MS = 60 * 60 * 1000L
 
         /** The same rule as in the Android app. */
         fun isNearlyFinished(progress: Long, duration: Long): Boolean =

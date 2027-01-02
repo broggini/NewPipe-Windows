@@ -86,6 +86,12 @@ the music folder is recognized by this id and not downloaded again.
 The folder (normally your music folder) and the format are in **Settings › Downloads**. If downloads stop
 working, choose **Update** next to yt-dlp there first.
 
+**If yt-dlp cannot load a song**, NewPipe tries it again by itself: its own extractor finds the sound and
+FFmpeg loads and converts it. **The other way round**, if a video does not play, NewPipe asks yt-dlp where to
+find it and continues at the same position; this takes some seconds longer. It only works if yt-dlp has been
+fetched in *Settings › Downloads*. The two projects are independent of each other, so a change of YouTube
+rarely breaks both at once, but it can happen.
+
 FFmpeg and Node.js are already installed on this computer. On another one:
 
 ```powershell
