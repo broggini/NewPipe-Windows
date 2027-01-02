@@ -233,6 +233,7 @@ private fun YtDlpVideo.fileSource(maxHeight: Int, audioOnly: Boolean): Source? {
         .toSortedMap(BEST_FIRST)
     val audio = files.filter { !it.hasPicture }.sortedWith(
         compareByDescending<YtDlpVideo.Format> { it.languagePreference ?: -1 }
+            .thenBy { (it.channels ?: 2) > 2 } // Surround sound would only be mixed down again
             .thenBy { it.id.endsWith("-drc") } // With the loud and quiet parts evened out
             .thenByDescending { it.bitrate ?: 0.0 }
     ).firstOrNull()

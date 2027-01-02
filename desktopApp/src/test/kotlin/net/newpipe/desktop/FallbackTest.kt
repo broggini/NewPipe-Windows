@@ -72,6 +72,8 @@ class FallbackTest {
            {"format_id": "sb0", "url": "https://example.com/sb0", "protocol": "mhtml", "ext": "mhtml"},
            ${format("dub", """"vcodec": "none", "acodec": "mp4a", "tbr": 200.5, "language_preference": -1""")},
            ${format("low", """"vcodec": "none", "acodec": "opus", "tbr": 50, "language_preference": 10""")},
+           ${format("5.1", """"vcodec": "none", "acodec": "mp4a", "tbr": 387, "language_preference": 10, "audio_channels": 6""")},
+           ${format("unknown", """"vcodec": null, "acodec": null, "height": null, "tbr": 336""")},
            ${format("best-drc", """"vcodec": "none", "acodec": "opus", "tbr": 131, "language_preference": 10""")},
            ${format("best", """"vcodec": "none", "acodec": "opus", "tbr": 130, "language_preference": 10""")},
            ${format("18", """"vcodec": "avc1.42", "acodec": "mp4a", "height": 360, "fps": 25""")},

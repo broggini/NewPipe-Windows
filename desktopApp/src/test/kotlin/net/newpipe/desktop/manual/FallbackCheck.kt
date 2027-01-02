@@ -112,10 +112,12 @@ private suspend fun switchOver(url: String, folder: Path, ytDlp: YtDlp) {
     }
 
     val service = NewPipe.getServiceByUrl(url).serviceId
+    Extraction.init("en", "DE") // Forgets what it has found before
     // The extractor of another website does not understand the link
     val wrong = NewPipe.getServices().first { it.serviceId != service }.serviceId
     withContext(Dispatchers.Main) { controller.play(Video(wrong, url, url)) }
     waitFor("nothing found") { it.playing && it.usesYtDlp }
+    delay(2_000)
 
     withContext(Dispatchers.Main) { controller.play(Video(service, url, url), startAt = 60_000) }
     waitFor("normal start") { it.playing && !it.usesYtDlp && it.current?.serviceId == service }

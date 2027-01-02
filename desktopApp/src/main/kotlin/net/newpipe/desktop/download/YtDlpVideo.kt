@@ -57,6 +57,7 @@ class YtDlpVideo(
         /** "none" if there is no picture, null if unknown. */
         @SerialName("vcodec") val videoCodec: String? = null,
         @SerialName("acodec") val audioCodec: String? = null,
+        @SerialName("audio_channels") val channels: Int? = null,
         val height: Int? = null,
         val fps: Double? = null,
         @SerialName("tbr") val bitrate: Double? = null,
